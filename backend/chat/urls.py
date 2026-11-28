@@ -17,7 +17,8 @@ from .views import (
     promote_group_member,
     demote_group_member,
     update_group_name,
-    delete_group
+    delete_group,
+    delete_attachment,
 )
 
 urlpatterns = [
@@ -116,6 +117,13 @@ urlpatterns = [
     "groups/<int:conversation_id>/delete/",
     delete_group,
     name="delete-group",
+    ),
+
+    #delete api url
+    path(
+    "conversations/<int:conversation_id>/messages/<int:message_id>/attachments/<int:attachment_id>/",
+    delete_attachment,
+    name="delete-attachment",
     ),
 ]
 

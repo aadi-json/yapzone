@@ -1053,6 +1053,71 @@ def upload_attachment(request, conversation_id, message_id):
         status=status.HTTP_201_CREATED,
     )        
 
+# ==============================
+# Delete Attachment API
+# ==============================
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def delete_attachment(request, conversation_id, message_id, attachment_id):
+
+    # 1. Verify conversation membership
+    conversation = get_object_or_404(
+        get_user_conversations(request.user),
+        id=conversation_id,
+    )
+
+    # 2. Verify message belongs to conversation
+    message = get_object_or_404(
+        Message,
+        id=message_id,
+        conversation=conversation,
+    )
+
+    # 3. Find attachment
+    attachment = get_object_or_404(
+        MessageAttachment,
+        id=attachment_id,
+        message=message,
+    )
+
+    # 4. Only the message sender can delete its attachment
+    if message.sender != request.user:
+        return Response(
+            {"error": "You are not allowed to delete this attachment."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    # 5. Save details before deletion
+    attachment_id = attachment.id
+    file_name = attachment.file_name
+
+    # 6. Delete physical file and database record
+    attachment.file.delete(save=False)
+    attachment.delete()
+
+    # 7. Broadcast deletion event to connected participants
+    broadcast_group_event(
+        conversation.id,
+        "attachment_deleted",
+        {
+            "conversation_id": conversation.id,
+            "message_id": message.id,
+            "attachment_id": attachment_id,
+            "file_name": file_name,
+            "deleted_by": request.user.username,
+        },
+    )
+
+    # 8. Return response
+    return Response(
+        {
+            "message": "Attachment deleted successfully.",
+            "attachment_id": attachment_id,
+            "file_name": file_name,
+        },
+        status=status.HTTP_200_OK,
+    )
+
 class MessagePagination(CursorPagination):
     page_size = 20
     ordering = "-id"

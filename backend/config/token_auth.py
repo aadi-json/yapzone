@@ -2,6 +2,7 @@ from channels.db import database_sync_to_async
 from channels.middleware import BaseMiddleware
 from django.contrib.auth.models import AnonymousUser
 from rest_framework.authtoken.models import Token
+from urllib.parse import parse_qs
 
 
 @database_sync_to_async
@@ -19,18 +20,28 @@ class TokenAuthMiddleware(BaseMiddleware):
         scope = dict(scope)
 
         headers = dict(scope.get("headers", []))
-        authorization = headers.get(b"authorization", b"").decode("utf-8").strip()
-        print("RECEIVED HEADERS:", list(headers.keys()))
-        print("AUTHORIZATION HEADER PRESENT:", bool(authorization))
-        print("AUTHORIZATION PREFIX:", authorization.split(" ")[0] if authorization else "MISSING")
 
+        authorization = (
+            headers.get(b"authorization", b"")
+            .decode("utf-8")
+            .strip()
+        )
+
+        token_key = None
+
+        # First, check Authorization header
         if authorization.startswith("Token "):
             token_key = authorization.split(" ", 1)[1].strip()
 
-            if token_key:
-                scope["user"] = await get_user_from_token(token_key)
-            else:
-                scope["user"] = AnonymousUser()
+        # Fallback: check query string for browser WebSockets
+        if not token_key:
+            query_string = scope.get("query_string", b"").decode("utf-8")
+            query_params = parse_qs(query_string)
+
+            token_key = query_params.get("token", [None])[0]
+
+        if token_key:
+            scope["user"] = await get_user_from_token(token_key)
         else:
             scope["user"] = AnonymousUser()
 

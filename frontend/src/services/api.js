@@ -12,23 +12,38 @@ const api = async (endpoint, options = {}) => {
     },
   });
 
+  const data = await response.json().catch(() => ({}));
+
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.detail || "API request failed");
+    const errorMessage =
+      data.error ||
+      data.detail ||
+      Object.values(data).flat().join(" ") ||
+      "API request failed";
+
+    throw new Error(errorMessage);
   }
 
-  return response.json();
+  return data;
 };
 
+// Authentication APIs
+export const loginUser = (username, password) =>
+  api("/users/login/", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+
+export const registerUser = (userData) =>
+  api("/users/register/", {
+    method: "POST",
+    body: JSON.stringify(userData),
+  });
+
+// Chat APIs
 export const getConversations = () => api("/chat/conversations/");
 
 export const getMessages = (conversationId) =>
   api(`/chat/conversations/${conversationId}/messages/`);
-
-export const sendMessage = (conversationId, content) =>
-  api(`/chat/conversations/${conversationId}/messages/send/`, {
-    method: "POST",
-    body: JSON.stringify({ content }),
-  });
 
 export default api;

@@ -1,6 +1,10 @@
-import { Zap, MessageCircle, Users, Settings } from "lucide-react";
+import { Zap, MessageCircle, Users, Settings, LogOut } from "lucide-react";
 
-function Sidebar({ activeTab = "messages", onTabChange = () => {} }) {
+function Sidebar({
+  activeTab = "messages",
+  onTabChange = () => {},
+  onLogout = () => {},
+}) {
   const navItems = [
     { id: "messages", label: "Messages", Icon: MessageCircle },
     { id: "groups", label: "Groups", Icon: Users },
@@ -23,7 +27,7 @@ function Sidebar({ activeTab = "messages", onTabChange = () => {} }) {
         aria-label="YapZone Home"
         className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-purple-500 to-violet-700 text-white shadow-md shadow-purple-600/25 transition hover:brightness-110 active:scale-95"
       >
-        <Zap size={22} className="text-white" />
+        <Zap size={22} />
       </button>
 
       {/* Navigation */}
@@ -50,10 +54,7 @@ function Sidebar({ activeTab = "messages", onTabChange = () => {} }) {
               }`}
             >
               {isActive && (
-                <span
-                  aria-hidden="true"
-                  className="absolute -left-[12px] h-5 w-1 rounded-r-full bg-purple-500"
-                />
+                <span className="absolute -left-[12px] h-5 w-1 rounded-r-full bg-purple-500" />
               )}
               <Icon size={21} strokeWidth={isActive ? 2.2 : 1.85} />
             </button>
@@ -67,23 +68,20 @@ function Sidebar({ activeTab = "messages", onTabChange = () => {} }) {
         onClick={() => onTabChange("settings")}
         title="Settings"
         aria-label="Settings"
-        aria-pressed={activeTab === "settings"}
-        className={`relative flex h-11 w-11 items-center justify-center rounded-2xl transition-all active:scale-95 ${
-          activeTab === "settings"
-            ? "bg-purple-600/20 text-purple-300"
-            : "text-gray-400 hover:bg-white/5 hover:text-gray-100"
-        }`}
+        className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl text-gray-400 transition hover:bg-white/5 hover:text-gray-100 active:scale-95"
       >
-        {activeTab === "settings" && (
-          <span
-            aria-hidden="true"
-            className="absolute -left-[12px] h-5 w-1 rounded-r-full bg-purple-500"
-          />
-        )}
-        <Settings
-          size={21}
-          strokeWidth={activeTab === "settings" ? 2.2 : 1.85}
-        />
+        <Settings size={21} />
+      </button>
+
+      {/* Logout */}
+      <button
+        type="button"
+        onClick={onLogout}
+        title="Logout"
+        aria-label="Logout"
+        className="flex h-11 w-11 items-center justify-center rounded-2xl text-gray-400 transition hover:bg-red-500/10 hover:text-red-400 active:scale-95"
+      >
+        <LogOut size={21} />
       </button>
     </aside>
   );

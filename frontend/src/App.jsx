@@ -1,26 +1,65 @@
 import { useEffect, useRef, useState } from "react";
+
 import Sidebar from "./components/Sidebar";
 import ConversationList from "./components/ConversationList";
 import ChatHeader from "./components/ChatHeader";
 import MessageList from "./components/MessageList";
 import MessageInput from "./components/MessageInput";
+import Login from "./components/Login";
+import Register from "./components/Register";
 
-import { getConversations, getMessages } from "./services/api";
+import {
+  getConversations,
+  getMessages,
+  loginUser,
+  registerUser,
+} from "./services/api";
+
 import { createChatSocket } from "./services/websocket";
 
 function App() {
   const socketRef = useRef(null);
+
+  const [token, setToken] = useState(() =>
+    localStorage.getItem("yapzone_token"),
+  );
+
+  const [currentUser, setCurrentUser] = useState(() =>
+    JSON.parse(localStorage.getItem("yapzone_user") || "null"),
+  );
+
+  const [authMode, setAuthMode] = useState("login");
+
   const [conversations, setConversations] = useState([]);
   const [activeChat, setActiveChat] = useState(null);
   const [messages, setMessages] = useState({});
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
-
+  const [activeTab, setActiveTab] = useState("messages");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // FETCH REAL CONVERSATIONS FROM DJANGO
+  // LOGIN
+  const handleLogin = async (username, password) => {
+    const data = await loginUser(username, password);
+
+    localStorage.setItem("yapzone_token", data.token);
+    localStorage.setItem("yapzone_user", JSON.stringify(data.user));
+
+    setToken(data.token);
+    setCurrentUser(data.user);
+  };
+
+  // REGISTER
+  const handleRegister = async (userData) => {
+    await registerUser(userData);
+    setAuthMode("login");
+  };
+
+  // FETCH CONVERSATIONS
   useEffect(() => {
+    if (!token) return;
+
     const fetchConversations = async () => {
       try {
         setLoading(true);
@@ -30,7 +69,7 @@ function App() {
 
         const formattedConversations = data.map((conversation) => {
           const otherParticipant = conversation.participants.find(
-            (participant) => participant.username !== "aditya",
+            (participant) => participant.username !== currentUser?.username,
           );
 
           const name = conversation.is_group
@@ -63,11 +102,11 @@ function App() {
     };
 
     fetchConversations();
-  }, []);
+  }, [token, currentUser]);
 
-  //FETCH MESSAGES
+  // FETCH MESSAGES
   useEffect(() => {
-    if (!activeChat) return;
+    if (!activeChat || !token) return;
 
     const fetchMessages = async () => {
       try {
@@ -80,7 +119,7 @@ function App() {
             hour: "2-digit",
             minute: "2-digit",
           }),
-          sent: msg.sender_username === "aditya",
+          sent: msg.sender_username === currentUser?.username,
           read: false,
         }));
 
@@ -88,17 +127,17 @@ function App() {
           ...previous,
           [activeChat.id]: formattedMessages,
         }));
-      } catch (error) {
-        console.error("Failed to fetch messages:", error);
+      } catch (err) {
+        console.error("Failed to fetch messages:", err);
       }
     };
 
     fetchMessages();
-  }, [activeChat?.id]);
+  }, [activeChat?.id, token, currentUser]);
 
-  //CREATING WEBSOCKET CONNECTION
+  // WEBSOCKET CONNECTION
   useEffect(() => {
-    if (!activeChat) return;
+    if (!activeChat || !token) return;
 
     const socket = createChatSocket(activeChat.id, (data) => {
       console.log("WebSocket event received:", data);
@@ -111,7 +150,7 @@ function App() {
             hour: "2-digit",
             minute: "2-digit",
           }),
-          sent: data.sender === "aditya",
+          sent: data.sender === currentUser?.username,
           read: false,
         };
 
@@ -136,11 +175,12 @@ function App() {
       socket.close();
       socketRef.current = null;
     };
-  }, [activeChat?.id]);
+  }, [activeChat?.id, token, currentUser]);
 
-  // SELECT CONVERSATION
+  // SELECT CHAT
   const handleSelectChat = (chat) => {
     setActiveChat(chat);
+
     setConversations((previous) =>
       previous.map((conversation) =>
         conversation.id === chat.id
@@ -150,7 +190,7 @@ function App() {
     );
   };
 
-  // SEND MESSAGE (LOCAL FOR NOW)
+  // SEND MESSAGE
   const handleSendMessage = () => {
     const trimmedMessage = message.trim();
 
@@ -173,14 +213,46 @@ function App() {
     setMessage("");
   };
 
+  // LOGOUT
+  const handleLogout = () => {
+    socketRef.current?.close();
+
+    localStorage.removeItem("yapzone_token");
+    localStorage.removeItem("yapzone_user");
+
+    setToken(null);
+    setCurrentUser(null);
+    setConversations([]);
+    setActiveChat(null);
+    setMessages({});
+  };
+
+  // SHOW LOGIN / REGISTER
+  if (!token) {
+    return authMode === "login" ? (
+      <Login
+        onLogin={handleLogin}
+        onSwitchToRegister={() => setAuthMode("register")}
+      />
+    ) : (
+      <Register
+        onRegister={handleRegister}
+        onSwitchToLogin={() => setAuthMode("login")}
+      />
+    );
+  }
+
+  // CHAT DASHBOARD
   return (
     <div className="flex h-dvh w-full min-w-0 overflow-hidden bg-[#0b0b12] text-white">
-      {/* NAVIGATION SIDEBAR */}
       <aside className="h-full shrink-0">
-        <Sidebar />
+        <Sidebar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          onLogout={handleLogout}
+        />
       </aside>
 
-      {/* CONVERSATION PANEL */}
       <section className="h-full w-[340px] shrink-0 overflow-hidden border-r border-white/10 max-md:w-[290px]">
         <ConversationList
           conversations={conversations}
@@ -191,7 +263,6 @@ function App() {
         />
       </section>
 
-      {/* MAIN CHAT AREA */}
       <main className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#0b0b12]">
         {loading ? (
           <div className="flex flex-1 items-center justify-center text-gray-400">

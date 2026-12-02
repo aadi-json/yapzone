@@ -18,3 +18,5 @@ staticfiles/
 
 # IDE
 .vscode/
+backend-history.bundle
+backend/media/

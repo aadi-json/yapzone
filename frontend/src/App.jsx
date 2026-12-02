@@ -39,6 +39,8 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [typingUser, setTypingUser] = useState("");
+
   // LOGIN
   const handleLogin = async (username, password) => {
     const data = await loginUser(username, password);
@@ -139,9 +141,12 @@ function App() {
   useEffect(() => {
     if (!activeChat || !token) return;
 
+    setTypingUser("");
+
     const socket = createChatSocket(activeChat.id, (data) => {
       console.log("WebSocket event received:", data);
 
+      // RECEIVE MESSAGE
       if (data.type === "message") {
         const newMessage = {
           id: data.message_id,
@@ -167,6 +172,54 @@ function App() {
           };
         });
       }
+
+      // RECEIVE TYPING STATUS
+      if (data.type === "typing") {
+        if (data.username === currentUser?.username) return;
+
+        if (data.is_typing) {
+          setTypingUser(data.username);
+        } else {
+          setTypingUser((previous) =>
+            previous === data.username ? "" : previous,
+          );
+        }
+      }
+
+      // RECEIVE ONLINE / OFFLINE STATUS
+      if (data.type === "presence") {
+        if (data.username === currentUser?.username) return;
+
+        const isOnline = data.status === "online";
+
+        console.log(`${data.username} is ${isOnline ? "online" : "offline"}`);
+
+        // Update conversation list
+        setConversations((previous) =>
+          previous.map((conversation) =>
+            conversation.id === activeChat.id &&
+            conversation.name === data.username
+              ? { ...conversation, online: isOnline }
+              : conversation,
+          ),
+        );
+
+        // Update active chat header
+        setActiveChat((previous) => {
+          if (
+            !previous ||
+            previous.id !== activeChat.id ||
+            previous.name !== data.username
+          ) {
+            return previous;
+          }
+
+          return {
+            ...previous,
+            online: isOnline,
+          };
+        });
+      }
     });
 
     socketRef.current = socket;
@@ -174,11 +227,13 @@ function App() {
     return () => {
       socket.close();
       socketRef.current = null;
+      setTypingUser("");
     };
   }, [activeChat?.id, token, currentUser]);
 
   // SELECT CHAT
   const handleSelectChat = (chat) => {
+    setTypingUser("");
     setActiveChat(chat);
 
     setConversations((previous) =>
@@ -187,6 +242,22 @@ function App() {
           ? { ...conversation, unread: 0 }
           : conversation,
       ),
+    );
+  };
+
+  // SEND TYPING STATUS
+  const handleTypingChange = (isTyping) => {
+    const socket = socketRef.current;
+
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    socket.send(
+      JSON.stringify({
+        type: "typing",
+        is_typing: isTyping,
+      }),
     );
   };
 
@@ -203,6 +274,9 @@ function App() {
       return;
     }
 
+    // Stop typing indicator
+    handleTypingChange(false);
+
     socket.send(
       JSON.stringify({
         type: "message",
@@ -211,6 +285,7 @@ function App() {
     );
 
     setMessage("");
+    setTypingUser("");
   };
 
   // LOGOUT
@@ -225,6 +300,8 @@ function App() {
     setConversations([]);
     setActiveChat(null);
     setMessages({});
+    setMessage("");
+    setTypingUser("");
   };
 
   // SHOW LOGIN / REGISTER
@@ -250,6 +327,7 @@ function App() {
           activeTab={activeTab}
           onTabChange={setActiveTab}
           onLogout={handleLogout}
+          currentUser={currentUser}
         />
       </aside>
 
@@ -260,6 +338,7 @@ function App() {
           onSelectChat={handleSelectChat}
           search={search}
           onSearchChange={setSearch}
+          currentUser={currentUser}
         />
       </section>
 
@@ -274,7 +353,7 @@ function App() {
           </div>
         ) : activeChat ? (
           <>
-            <ChatHeader activeChat={activeChat} />
+            <ChatHeader activeChat={activeChat} typingUser={typingUser} />
 
             <MessageList messages={messages[activeChat.id] || []} />
 
@@ -282,6 +361,7 @@ function App() {
               message={message}
               onMessageChange={setMessage}
               onSend={handleSendMessage}
+              onTypingChange={handleTypingChange}
             />
           </>
         ) : (

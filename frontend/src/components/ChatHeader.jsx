@@ -2,12 +2,15 @@ import { Phone, Video, MoreVertical, Search } from "lucide-react";
 
 function ChatHeader({
   activeChat,
+  typingUser = null,
   onSearchClick = () => {},
   onVoiceCall = () => {},
   onVideoCall = () => {},
   onMoreOptions = () => {},
 }) {
   if (!activeChat) return null;
+
+  const isTyping = Boolean(typingUser);
 
   return (
     <header
@@ -35,18 +38,31 @@ function ChatHeader({
             style={{ marginTop: "4px" }}
             className="mt-1 flex items-center gap-1.5"
           >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                activeChat.online ? "bg-emerald-400" : "bg-gray-500"
-              }`}
-            />
-            <span
-              className={`text-xs font-medium ${
-                activeChat.online ? "text-emerald-400" : "text-gray-400"
-              }`}
-            >
-              {activeChat.online ? "Online" : "Offline"}
-            </span>
+            {isTyping ? (
+              <>
+                <span className="h-2 w-2 animate-pulse rounded-full bg-purple-400" />
+
+                <span className="text-xs font-medium text-purple-400">
+                  {typingUser} is typing...
+                </span>
+              </>
+            ) : (
+              <>
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    activeChat.online ? "bg-emerald-400" : "bg-gray-500"
+                  }`}
+                />
+
+                <span
+                  className={`text-xs font-medium ${
+                    activeChat.online ? "text-emerald-400" : "text-gray-400"
+                  }`}
+                >
+                  {activeChat.online ? "Online" : "Offline"}
+                </span>
+              </>
+            )}
           </div>
         </div>
       </div>

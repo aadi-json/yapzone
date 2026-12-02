@@ -4,16 +4,29 @@ function MessageInput({
   message = "",
   onMessageChange = () => {},
   onSend = () => {},
+  onTypingChange = () => {},
   onAttachFile = () => {},
   onAttachImage = () => {},
   onEmojiClick = () => {},
 }) {
+  const handleInputChange = (event) => {
+    const value = event.target.value;
+
+    onMessageChange(value);
+    onTypingChange(Boolean(value.trim()));
+  };
+
+  const handleSend = () => {
+    if (!message.trim()) return;
+
+    onTypingChange(false);
+    onSend();
+  };
+
   const handleKeyDown = (event) => {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      if (message.trim()) {
-        onSend();
-      }
+      handleSend();
     }
   };
 
@@ -56,8 +69,9 @@ function MessageInput({
             type="text"
             placeholder="Type your message..."
             value={message}
-            onChange={(event) => onMessageChange(event.target.value)}
+            onChange={handleInputChange}
             onKeyDown={handleKeyDown}
+            onBlur={() => onTypingChange(false)}
             style={{ padding: "6px 8px" }}
             className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-gray-500"
           />
@@ -74,7 +88,7 @@ function MessageInput({
 
           <button
             type="button"
-            onClick={onSend}
+            onClick={handleSend}
             disabled={!canSend}
             title="Send message"
             aria-label="Send message"

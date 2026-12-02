@@ -8,7 +8,11 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 
 from .models import Conversation, Message
 from .connection_manager import connection_manager
-from .presence import set_user_online, set_user_offline
+from .presence import (
+    set_user_online,
+    set_user_offline,
+    get_user_status,
+)
 
 
 class ChatConsumer(AsyncWebsocketConsumer):
@@ -359,6 +363,20 @@ class ChatConsumer(AsyncWebsocketConsumer):
         ).exists()
 
     @database_sync_to_async
+    def get_other_participant_id(self, user_id):
+        conversation = Conversation.objects.filter(
+            id=self.conversation_id
+        ).first()
+
+        if not conversation:
+            return None
+
+        if conversation.participant_1_id == user_id:
+            return conversation.participant_2_id
+
+        return conversation.participant_1_id
+
+    @database_sync_to_async
     def save_message(self, user_id, content):
         message = Message.objects.create(
             conversation_id=self.conversation_id,
@@ -409,6 +427,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         ).delete()
 
         return deleted_count > 0
+
 
     # ==========================================
     # MARK MESSAGE AS DELIVERED
@@ -568,6 +587,20 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 }
             )
         )
+
+    @database_sync_to_async
+    def get_other_participant_id(self, user_id):
+        conversation = Conversation.objects.filter(
+            id=self.conversation_id
+        ).first()
+
+        if not conversation:
+            return None
+
+        if conversation.participant_1_id == user_id:
+            return conversation.participant_2_id
+
+        return conversation.participant_1_id
 
     # ==========================================
     # PRESENCE HANDLER

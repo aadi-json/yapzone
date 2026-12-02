@@ -7,7 +7,11 @@ from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 from .models import Conversation, ConversationParticipant, Message
 from .connection_manager import connection_manager
-from .presence import set_user_online, set_user_offline
+from .presence import (
+    set_user_online,
+    set_user_offline,
+    get_user_status,
+)
 from django.db.models import Q
 
 class ChatConsumer(AsyncWebsocketConsumer):
@@ -66,6 +70,28 @@ class ChatConsumer(AsyncWebsocketConsumer):
             )
 
         await self.accept()
+
+        # Send the existing presence status of the other participant.
+        other_user_id = await self.get_other_participant_id(self.user_id)
+
+        if other_user_id:
+            other_status = await get_user_status(other_user_id)
+
+            if other_status:
+                await self.send(
+                    text_data=json.dumps(
+                        {
+                            "type": "presence",
+                            "user_id": other_status["id"],
+                            "username": other_status["username"],
+                            "status": (
+                                "online"
+                                if other_status["is_online"]
+                                else "offline"
+                            ),
+                        }
+                    )
+                )
 
     # ==========================================
     # DISCONNECTION
@@ -387,6 +413,24 @@ class ChatConsumer(AsyncWebsocketConsumer):
         ).exists()
 
         return is_direct_participant or is_group_participant
+
+    @database_sync_to_async
+    def get_other_participant_id(self, user_id):
+        conversation = Conversation.objects.filter(
+            id=self.conversation_id,
+            is_group=False,
+        ).first()
+
+        if not conversation:
+            return None
+
+        if conversation.participant_1_id == user_id:
+            return conversation.participant_2_id
+
+        if conversation.participant_2_id == user_id:
+            return conversation.participant_1_id
+
+        return None
 
     @database_sync_to_async
     def save_message(self, user_id, content, reply_to_id=None):

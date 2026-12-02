@@ -7,10 +7,14 @@ function ConversationList({
   search = "",
   onSearchChange = () => {},
   onNewChat = () => {},
+  currentUser = null,
 }) {
   const filteredConversations = conversations.filter((chat) =>
     chat.name.toLowerCase().includes(search.toLowerCase()),
   );
+
+  const username = currentUser?.username || "User";
+  const avatar = username.charAt(0).toUpperCase();
 
   return (
     <aside
@@ -27,10 +31,7 @@ function ConversationList({
             Messages<span className="text-purple-500">.</span>
           </h1>
 
-          <p
-            style={{ marginTop: "6px" }}
-            className="mt-1.5 text-sm text-gray-400"
-          >
+          <p style={{ marginTop: "6px" }} className="text-sm text-gray-400">
             Stay connected
           </p>
         </div>
@@ -100,7 +101,6 @@ function ConversationList({
                     : "border-transparent hover:bg-white/5"
                 }`}
               >
-                {/* AVATAR */}
                 <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 text-lg font-semibold text-white">
                   {chat.avatar}
 
@@ -109,7 +109,6 @@ function ConversationList({
                   )}
                 </div>
 
-                {/* CHAT DETAILS */}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="truncate text-sm font-semibold text-white">
@@ -129,7 +128,6 @@ function ConversationList({
                   </p>
                 </div>
 
-                {/* UNREAD COUNT */}
                 {chat.unread > 0 && (
                   <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-purple-600 px-1.5 text-[10px] font-bold text-white">
                     {chat.unread}
@@ -154,11 +152,13 @@ function ConversationList({
       >
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-purple-500 to-pink-500 font-semibold text-white">
-            A
+            {avatar}
           </div>
 
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-white">Aditya</p>
+            <p className="truncate text-sm font-semibold text-white">
+              {username}
+            </p>
 
             <p className="mt-1 text-xs text-green-400">Available</p>
           </div>

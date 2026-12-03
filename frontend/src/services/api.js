@@ -46,4 +46,17 @@ export const getConversations = () => api("/chat/conversations/");
 export const getMessages = (conversationId) =>
   api(`/chat/conversations/${conversationId}/messages/`);
 
+// User Discovery API
+export const searchUsers = (query) =>
+  api(`/chat/users/search/?q=${encodeURIComponent(query)}`);
+
+// Create or retrieve direct conversation
+export const createConversation = (participantId) =>
+  api("/chat/conversations/create/", {
+    method: "POST",
+    body: JSON.stringify({
+      participant_id: participantId,
+    }),
+  });
+
 export default api;

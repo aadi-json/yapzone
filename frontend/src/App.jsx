@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MessageCircle } from "lucide-react";
 
 import Sidebar from "./components/Sidebar";
 import ConversationList from "./components/ConversationList";
@@ -7,19 +8,47 @@ import MessageList from "./components/MessageList";
 import MessageInput from "./components/MessageInput";
 import Login from "./components/Login";
 import Register from "./components/Register";
+import NewChatModal from "./components/NewChatModal";
 
 import {
   getConversations,
   getMessages,
   loginUser,
   registerUser,
+  searchUsers,
+  createConversation,
 } from "./services/api";
 
 import { createChatSocket } from "./services/websocket";
 
+// Format backend conversation data for frontend
+const formatConversation = (conversation, currentUser, fallbackUser = null) => {
+  const participants = conversation.participants || [];
+
+  const otherParticipant = participants.find(
+    (participant) => participant.username !== currentUser?.username,
+  );
+
+  const name = conversation.is_group
+    ? conversation.name || "Group Conversation"
+    : otherParticipant?.username || fallbackUser?.username || "Unknown User";
+
+  return {
+    id: conversation.id,
+    name,
+    message: "",
+    time: "",
+    online: otherParticipant?.is_online ?? fallbackUser?.is_online ?? false,
+    unread: 0,
+    avatar: name.charAt(0).toUpperCase(),
+    group: conversation.is_group,
+  };
+};
+
 function App() {
   const socketRef = useRef(null);
 
+  // Authentication states
   const [token, setToken] = useState(() =>
     localStorage.getItem("yapzone_token"),
   );
@@ -30,18 +59,32 @@ function App() {
 
   const [authMode, setAuthMode] = useState("login");
 
+  // Chat states
   const [conversations, setConversations] = useState([]);
   const [activeChat, setActiveChat] = useState(null);
   const [messages, setMessages] = useState({});
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("messages");
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Typing indicator
   const [typingUser, setTypingUser] = useState("");
 
+  // New Chat states
+  const [showNewChat, setShowNewChat] = useState(false);
+  const [userSearchQuery, setUserSearchQuery] = useState("");
+  const [userResults, setUserResults] = useState([]);
+  const [searchingUsers, setSearchingUsers] = useState(false);
+  const [userSearchError, setUserSearchError] = useState("");
+  const [startingChatId, setStartingChatId] = useState(null);
+
+  // =========================
   // LOGIN
+  // =========================
+
   const handleLogin = async (username, password) => {
     const data = await loginUser(username, password);
 
@@ -52,13 +95,19 @@ function App() {
     setCurrentUser(data.user);
   };
 
+  // =========================
   // REGISTER
+  // =========================
+
   const handleRegister = async (userData) => {
     await registerUser(userData);
     setAuthMode("login");
   };
 
+  // =========================
   // FETCH CONVERSATIONS
+  // =========================
+
   useEffect(() => {
     if (!token) return;
 
@@ -69,31 +118,16 @@ function App() {
 
         const data = await getConversations();
 
-        const formattedConversations = data.map((conversation) => {
-          const otherParticipant = conversation.participants.find(
-            (participant) => participant.username !== currentUser?.username,
-          );
-
-          const name = conversation.is_group
-            ? conversation.name || "Group Conversation"
-            : otherParticipant?.username || "Unknown User";
-
-          return {
-            id: conversation.id,
-            name,
-            message: "",
-            time: "",
-            online: false,
-            unread: 0,
-            avatar: name.charAt(0).toUpperCase(),
-            group: conversation.is_group,
-          };
-        });
+        const formattedConversations = data.map((conversation) =>
+          formatConversation(conversation, currentUser),
+        );
 
         setConversations(formattedConversations);
 
         if (formattedConversations.length > 0) {
           setActiveChat(formattedConversations[0]);
+        } else {
+          setActiveChat(null);
         }
       } catch (err) {
         console.error("Failed to fetch conversations:", err);
@@ -106,7 +140,119 @@ function App() {
     fetchConversations();
   }, [token, currentUser]);
 
+  // =========================
+  // SEARCH USERS
+  // =========================
+
+  useEffect(() => {
+    if (!showNewChat) return;
+
+    const query = userSearchQuery.trim();
+
+    if (!query) {
+      setUserResults([]);
+      setUserSearchError("");
+      setSearchingUsers(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    const timer = setTimeout(async () => {
+      try {
+        setSearchingUsers(true);
+        setUserSearchError("");
+
+        const data = await searchUsers(query);
+
+        if (cancelled) return;
+
+        const users = Array.isArray(data) ? data : data.results || [];
+
+        setUserResults(
+          users.filter((user) => user.username !== currentUser?.username),
+        );
+      } catch (err) {
+        if (!cancelled) {
+          console.error("User search failed:", err);
+
+          setUserSearchError(err.message || "Unable to search users.");
+
+          setUserResults([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setSearchingUsers(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [userSearchQuery, showNewChat, currentUser]);
+
+  // =========================
+  // START OR OPEN CONVERSATION
+  // =========================
+
+  const handleStartChat = async (user) => {
+    try {
+      setStartingChatId(user.id);
+      setUserSearchError("");
+
+      const response = await createConversation(user.id);
+
+      const conversationData = response.conversation || response;
+
+      if (!conversationData.id) {
+        throw new Error("Invalid conversation response from server.");
+      }
+
+      const formattedChat = formatConversation(
+        conversationData,
+        currentUser,
+        user,
+      );
+
+      // Add or update conversation in sidebar
+      setConversations((previous) => {
+        const exists = previous.some(
+          (conversation) => conversation.id === formattedChat.id,
+        );
+
+        if (exists) {
+          return previous.map((conversation) =>
+            conversation.id === formattedChat.id ? formattedChat : conversation,
+          );
+        }
+
+        return [formattedChat, ...previous];
+      });
+
+      // Open selected conversation
+      setActiveChat(formattedChat);
+
+      // Close modal and reset search
+      setShowNewChat(false);
+      setUserSearchQuery("");
+      setUserResults([]);
+      setUserSearchError("");
+      setTypingUser("");
+    } catch (err) {
+      console.error("Failed to start conversation:", err);
+
+      setUserSearchError(err.message || "Unable to start conversation.");
+    } finally {
+      setStartingChatId(null);
+    }
+  };
+
+  // =========================
   // FETCH MESSAGES
+  // =========================
+
   useEffect(() => {
     if (!activeChat || !token) return;
 
@@ -137,7 +283,10 @@ function App() {
     fetchMessages();
   }, [activeChat?.id, token, currentUser]);
 
+  // =========================
   // WEBSOCKET CONNECTION
+  // =========================
+
   useEffect(() => {
     if (!activeChat || !token) return;
 
@@ -231,7 +380,10 @@ function App() {
     };
   }, [activeChat?.id, token, currentUser]);
 
+  // =========================
   // SELECT CHAT
+  // =========================
+
   const handleSelectChat = (chat) => {
     setTypingUser("");
     setActiveChat(chat);
@@ -245,7 +397,10 @@ function App() {
     );
   };
 
+  // =========================
   // SEND TYPING STATUS
+  // =========================
+
   const handleTypingChange = (isTyping) => {
     const socket = socketRef.current;
 
@@ -261,7 +416,10 @@ function App() {
     );
   };
 
+  // =========================
   // SEND MESSAGE
+  // =========================
+
   const handleSendMessage = () => {
     const trimmedMessage = message.trim();
 
@@ -288,7 +446,10 @@ function App() {
     setTypingUser("");
   };
 
+  // =========================
   // LOGOUT
+  // =========================
+
   const handleLogout = () => {
     socketRef.current?.close();
 
@@ -302,9 +463,17 @@ function App() {
     setMessages({});
     setMessage("");
     setTypingUser("");
+
+    setShowNewChat(false);
+    setUserSearchQuery("");
+    setUserResults([]);
+    setUserSearchError("");
   };
 
-  // SHOW LOGIN / REGISTER
+  // =========================
+  // LOGIN / REGISTER SCREEN
+  // =========================
+
   if (!token) {
     return authMode === "login" ? (
       <Login
@@ -319,9 +488,13 @@ function App() {
     );
   }
 
+  // =========================
   // CHAT DASHBOARD
+  // =========================
+
   return (
-    <div className="flex h-dvh w-full min-w-0 overflow-hidden bg-[#0b0b12] text-white">
+    <div className="relative flex h-dvh w-full min-w-0 overflow-hidden bg-[#0b0b12] text-white">
+      {/* SIDEBAR */}
       <aside className="h-full shrink-0">
         <Sidebar
           activeTab={activeTab}
@@ -331,6 +504,7 @@ function App() {
         />
       </aside>
 
+      {/* CONVERSATION LIST */}
       <section className="h-full w-[340px] shrink-0 overflow-hidden border-r border-white/10 max-md:w-[290px]">
         <ConversationList
           conversations={conversations}
@@ -338,10 +512,12 @@ function App() {
           onSelectChat={handleSelectChat}
           search={search}
           onSearchChange={setSearch}
+          onNewChat={() => setShowNewChat(true)}
           currentUser={currentUser}
         />
       </section>
 
+      {/* MAIN CHAT AREA */}
       <main className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#0b0b12]">
         {loading ? (
           <div className="flex flex-1 items-center justify-center text-gray-400">
@@ -365,11 +541,38 @@ function App() {
             />
           </>
         ) : (
-          <div className="flex flex-1 items-center justify-center text-gray-400">
-            No conversations available.
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-gray-400">
+            <MessageCircle size={48} className="text-purple-500" />
+
+            <h2 className="text-lg font-semibold text-white">
+              Welcome to YapZone
+            </h2>
+
+            <p className="text-sm">Start a conversation with someone.</p>
+
+            <button
+              type="button"
+              onClick={() => setShowNewChat(true)}
+              className="mt-2 rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-purple-500"
+            >
+              Start New Chat
+            </button>
           </div>
         )}
       </main>
+
+      {/* NEW CHAT MODAL COMPONENT */}
+      <NewChatModal
+        isOpen={showNewChat}
+        onClose={() => setShowNewChat(false)}
+        searchQuery={userSearchQuery}
+        onSearchChange={setUserSearchQuery}
+        users={userResults}
+        loading={searchingUsers}
+        error={userSearchError}
+        startingChatId={startingChatId}
+        onStartChat={handleStartChat}
+      />
     </div>
   );
 }

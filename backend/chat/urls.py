@@ -2,6 +2,7 @@ from django.urls import path
 from .views import (
     conversations,
     create_conversation,
+    search_users,
     conversation_messages,
     create_message,
     add_message_reaction,
@@ -33,6 +34,11 @@ urlpatterns = [
         name="create-conversation",
     ),
     path(
+        "users/search/",
+        search_users,
+        name="search-users",
+    ),
+    path(
         "conversations/<int:conversation_id>/messages/",
         conversation_messages,
         name="conversation-messages",
@@ -48,82 +54,73 @@ urlpatterns = [
         name="add-message-reaction",
     ),
     path(
-    "conversations/<int:conversation_id>/messages/<int:message_id>/forward/",
-    forward_message,
-    name="forward-message",
+        "conversations/<int:conversation_id>/messages/<int:message_id>/forward/",
+        forward_message,
+        name="forward-message",
     ),
-        # Pin message
     path(
         "conversations/<int:conversation_id>/messages/<int:message_id>/pin/",
         pin_message,
         name="pin-message",
     ),
-
-    # Unpin message
     path(
         "conversations/<int:conversation_id>/messages/<int:message_id>/unpin/",
         unpin_message,
         name="unpin-message",
     ),
-
-    # Get pinned messages
     path(
         "conversations/<int:conversation_id>/pinned-messages/",
         get_pinned_messages,
         name="pinned-messages",
     ),
-    # Search messages
     path(
         "messages/search/",
         search_messages,
         name="search-messages",
     ),
     path(
-    "conversations/<int:conversation_id>/messages/<int:message_id>/attachments/",
-    upload_attachment,
-    name="upload-attachment",
+        "conversations/<int:conversation_id>/messages/<int:message_id>/attachments/",
+        upload_attachment,
+        name="upload-attachment",
     ),
     path(
-    "groups/",
-    create_group_conversation,
-    name="create-group-conversation",
+        "groups/",
+        create_group_conversation,
+        name="create-group-conversation",
     ),
     path(
-    "groups/<int:conversation_id>/members/",
-    add_group_member,
-    name="add-group-member",
+        "groups/<int:conversation_id>/members/",
+        add_group_member,
+        name="add-group-member",
     ),
     path(
-    "groups/<int:conversation_id>/members/<int:user_id>/",
-    remove_group_member,
-    name="remove-group-member",
+        "groups/<int:conversation_id>/members/<int:user_id>/",
+        remove_group_member,
+        name="remove-group-member",
     ),
     path(
-    "groups/<int:conversation_id>/members/<int:user_id>/promote/",
-    promote_group_member,
-    name="promote-group-member",
+        "groups/<int:conversation_id>/members/<int:user_id>/promote/",
+        promote_group_member,
+        name="promote-group-member",
     ),
     path(
-    "groups/<int:conversation_id>/members/<int:user_id>/demote/",
-    demote_group_member,
-    name="demote-group-member",
+        "groups/<int:conversation_id>/members/<int:user_id>/demote/",
+        demote_group_member,
+        name="demote-group-member",
     ),
     path(
-    "groups/<int:conversation_id>/update-name/",
-    update_group_name,
-    name="update-group-name",
+        "groups/<int:conversation_id>/update-name/",
+        update_group_name,
+        name="update-group-name",
     ),
     path(
-    "groups/<int:conversation_id>/delete/",
-    delete_group,
-    name="delete-group",
+        "groups/<int:conversation_id>/delete/",
+        delete_group,
+        name="delete-group",
     ),
-
-    #delete api url
     path(
-    "conversations/<int:conversation_id>/messages/<int:message_id>/attachments/<int:attachment_id>/",
-    delete_attachment,
-    name="delete-attachment",
+        "conversations/<int:conversation_id>/messages/<int:message_id>/attachments/<int:attachment_id>/",
+        delete_attachment,
+        name="delete-attachment",
     ),
 ]
-

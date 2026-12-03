@@ -9,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import Conversation, Message, MessageReaction, PinnedMessage, MessageAttachment, ConversationParticipant
-from .serializers import ConversationSerializer, MessageSerializer, MessageReactionSerializer, PinnedMessageSerializer, MessageAttachmentSerializer
+from .serializers import ConversationSerializer, MessageSerializer, MessageReactionSerializer, PinnedMessageSerializer, MessageAttachmentSerializer,UserSearchSerializer
 from rest_framework.pagination import CursorPagination
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.decorators import (
@@ -70,6 +70,30 @@ def conversations(request):
             serializer.data,
             status=status.HTTP_200_OK,
         )
+
+# =============================
+# Search Users
+# =============================
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def search_users(request):
+    query = request.query_params.get("q", "").strip()
+
+    if not query:
+        return Response([], status=status.HTTP_200_OK)
+
+    users = User.objects.filter(
+        username__icontains=query
+    ).exclude(
+        id=request.user.id
+    ).order_by("username")[:20]
+
+    serializer = UserSearchSerializer(users, many=True)
+
+    return Response(
+        serializer.data,
+        status=status.HTTP_200_OK,
+    )
 
 
 @api_view(["POST"])

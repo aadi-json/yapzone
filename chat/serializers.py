@@ -19,6 +19,8 @@ class MessageSerializer(serializers.ModelSerializer):
             "sender_username",
             "content",
             "timestamp",
+            "is_delivered",
+            "is_read",
         ]
 
         read_only_fields = [
@@ -27,6 +29,8 @@ class MessageSerializer(serializers.ModelSerializer):
             "sender",
             "sender_username",
             "timestamp",
+            "is_delivered",
+            "is_read",
         ]
 
     def validate_content(self, value):

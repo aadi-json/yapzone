@@ -175,9 +175,7 @@ function App() {
       } catch (err) {
         if (!cancelled) {
           console.error("User search failed:", err);
-
           setUserSearchError(err.message || "Unable to search users.");
-
           setUserResults([]);
         }
       } finally {
@@ -203,7 +201,6 @@ function App() {
       setUserSearchError("");
 
       const response = await createConversation(user.id);
-
       const conversationData = response.conversation || response;
 
       if (!conversationData.id) {
@@ -216,7 +213,6 @@ function App() {
         user,
       );
 
-      // Add or update conversation in sidebar
       setConversations((previous) => {
         const exists = previous.some(
           (conversation) => conversation.id === formattedChat.id,
@@ -231,10 +227,8 @@ function App() {
         return [formattedChat, ...previous];
       });
 
-      // Open selected conversation
       setActiveChat(formattedChat);
 
-      // Close modal and reset search
       setShowNewChat(false);
       setUserSearchQuery("");
       setUserResults([]);
@@ -242,7 +236,6 @@ function App() {
       setTypingUser("");
     } catch (err) {
       console.error("Failed to start conversation:", err);
-
       setUserSearchError(err.message || "Unable to start conversation.");
     } finally {
       setStartingChatId(null);
@@ -256,9 +249,13 @@ function App() {
   useEffect(() => {
     if (!activeChat || !token) return;
 
+    let cancelled = false;
+
     const fetchMessages = async () => {
       try {
         const data = await getMessages(activeChat.id);
+
+        if (cancelled) return;
 
         const formattedMessages = data.results.reverse().map((msg) => ({
           id: msg.id,
@@ -268,7 +265,8 @@ function App() {
             minute: "2-digit",
           }),
           sent: msg.sender_username === currentUser?.username,
-          read: false,
+          delivered: msg.is_delivered,
+          read: msg.is_read,
         }));
 
         setMessages((previous) => ({
@@ -281,7 +279,34 @@ function App() {
     };
 
     fetchMessages();
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeChat?.id, token, currentUser]);
+
+  // =========================
+  // SEND READ RECEIPTS
+  // =========================
+
+  const sendReadReceipts = (chatId, socket = socketRef.current) => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    const unreadMessageIds = (messages[chatId] || [])
+      .filter((msg) => !msg.sent && !msg.read)
+      .map((msg) => msg.id);
+
+    if (unreadMessageIds.length === 0) return;
+
+    socket.send(
+      JSON.stringify({
+        type: "read",
+        message_ids: unreadMessageIds,
+      }),
+    );
+  };
 
   // =========================
   // WEBSOCKET CONNECTION
@@ -292,84 +317,126 @@ function App() {
 
     setTypingUser("");
 
-    const socket = createChatSocket(activeChat.id, (data) => {
-      console.log("WebSocket event received:", data);
+    const socket = createChatSocket(
+      activeChat.id,
+      (data) => {
+        console.log("WebSocket event received:", data);
 
-      // RECEIVE MESSAGE
-      if (data.type === "message") {
-        const newMessage = {
-          id: data.message_id,
-          text: data.message,
-          time: new Date(data.timestamp).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
-          sent: data.sender === currentUser?.username,
-          read: false,
-        };
+        // RECEIVE MESSAGE
+        if (data.type === "message") {
+          const isOwnMessage = data.sender === currentUser?.username;
 
-        setMessages((previous) => {
-          const existingMessages = previous[activeChat.id] || [];
-
-          if (existingMessages.some((msg) => msg.id === newMessage.id)) {
-            return previous;
-          }
-
-          return {
-            ...previous,
-            [activeChat.id]: [...existingMessages, newMessage],
+          const newMessage = {
+            id: data.message_id,
+            text: data.message,
+            time: new Date(data.timestamp).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+            sent: isOwnMessage,
+            delivered: false,
+            read: false,
           };
-        });
-      }
 
-      // RECEIVE TYPING STATUS
-      if (data.type === "typing") {
-        if (data.username === currentUser?.username) return;
+          setMessages((previous) => {
+            const existingMessages = previous[activeChat.id] || [];
 
-        if (data.is_typing) {
-          setTypingUser(data.username);
-        } else {
-          setTypingUser((previous) =>
-            previous === data.username ? "" : previous,
-          );
+            if (existingMessages.some((msg) => msg.id === newMessage.id)) {
+              return previous;
+            }
+
+            return {
+              ...previous,
+              [activeChat.id]: [...existingMessages, newMessage],
+            };
+          });
+
+          // Automatically mark incoming messages as read
+          if (!isOwnMessage) {
+            socketRef.current?.send(
+              JSON.stringify({
+                type: "read",
+                message_ids: [data.message_id],
+              }),
+            );
+          }
         }
-      }
 
-      // RECEIVE ONLINE / OFFLINE STATUS
-      if (data.type === "presence") {
-        if (data.username === currentUser?.username) return;
-
-        const isOnline = data.status === "online";
-
-        console.log(`${data.username} is ${isOnline ? "online" : "offline"}`);
-
-        // Update conversation list
-        setConversations((previous) =>
-          previous.map((conversation) =>
-            conversation.id === activeChat.id &&
-            conversation.name === data.username
-              ? { ...conversation, online: isOnline }
-              : conversation,
-          ),
-        );
-
-        // Update active chat header
-        setActiveChat((previous) => {
-          if (
-            !previous ||
-            previous.id !== activeChat.id ||
-            previous.name !== data.username
-          ) {
-            return previous;
-          }
-
-          return {
+        // RECEIVE DELIVERY RECEIPT
+        if (data.type === "delivery_receipt") {
+          setMessages((previous) => ({
             ...previous,
-            online: isOnline,
-          };
-        });
-      }
-    });
+            [activeChat.id]: (previous[activeChat.id] || []).map((msg) =>
+              msg.id === data.message_id ? { ...msg, delivered: true } : msg,
+            ),
+          }));
+        }
+
+        // RECEIVE READ RECEIPT
+        if (data.type === "read_receipt") {
+          const readMessageIds = new Set(data.message_ids);
+
+          setMessages((previous) => ({
+            ...previous,
+            [activeChat.id]: (previous[activeChat.id] || []).map((msg) =>
+              readMessageIds.has(msg.id)
+                ? { ...msg, delivered: true, read: true }
+                : msg,
+            ),
+          }));
+        }
+
+        // RECEIVE TYPING STATUS
+        if (data.type === "typing") {
+          if (data.username === currentUser?.username) return;
+
+          if (data.is_typing) {
+            setTypingUser(data.username);
+          } else {
+            setTypingUser((previous) =>
+              previous === data.username ? "" : previous,
+            );
+          }
+        }
+
+        // RECEIVE ONLINE / OFFLINE STATUS
+        if (data.type === "presence") {
+          if (data.username === currentUser?.username) return;
+
+          const isOnline = data.status === "online";
+
+          console.log(`${data.username} is ${isOnline ? "online" : "offline"}`);
+
+          setConversations((previous) =>
+            previous.map((conversation) =>
+              conversation.id === activeChat.id &&
+              conversation.name === data.username
+                ? { ...conversation, online: isOnline }
+                : conversation,
+            ),
+          );
+
+          setActiveChat((previous) => {
+            if (
+              !previous ||
+              previous.id !== activeChat.id ||
+              previous.name !== data.username
+            ) {
+              return previous;
+            }
+
+            return {
+              ...previous,
+              online: isOnline,
+            };
+          });
+        }
+      },
+      // WEBSOCKET CONNECTED
+      (connectedSocket) => {
+        sendReadReceipts(activeChat.id, connectedSocket);
+      },
+    );
 
     socketRef.current = socket;
 
@@ -379,6 +446,16 @@ function App() {
       setTypingUser("");
     };
   }, [activeChat?.id, token, currentUser]);
+
+  // =========================
+  // SEND READ RECEIPTS AFTER HISTORY LOADS
+  // =========================
+
+  useEffect(() => {
+    if (!activeChat || !messages[activeChat.id]) return;
+
+    sendReadReceipts(activeChat.id);
+  }, [messages, activeChat?.id]);
 
   // =========================
   // SELECT CHAT
@@ -432,7 +509,6 @@ function App() {
       return;
     }
 
-    // Stop typing indicator
     handleTypingChange(false);
 
     socket.send(
@@ -561,7 +637,7 @@ function App() {
         )}
       </main>
 
-      {/* NEW CHAT MODAL COMPONENT */}
+      {/* NEW CHAT MODAL */}
       <NewChatModal
         isOpen={showNewChat}
         onClose={() => setShowNewChat(false)}

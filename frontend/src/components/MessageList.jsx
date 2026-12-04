@@ -55,26 +55,44 @@ function MessageList({ messages = [] }) {
                       }`}
                     >
                       <span>{msg.time}</span>
-                      {isSent &&
-                        (msg.read ? (
-                          <CheckCheck
-                            size={14}
-                            className="text-cyan-300"
-                            aria-label="Read"
-                          />
-                        ) : (
-                          <Check
-                            size={14}
-                            className="text-purple-200/80"
-                            aria-label="Sent"
-                          />
-                        ))}
+
+                      {/* MESSAGE STATUS */}
+                      {isSent && (
+                        <>
+                          {/* READ */}
+                          {msg.read ? (
+                            <CheckCheck
+                              size={14}
+                              className="text-cyan-300"
+                              aria-label="Read"
+                              title="Read"
+                            />
+                          ) : /* DELIVERED */
+                          msg.delivered ? (
+                            <CheckCheck
+                              size={14}
+                              className="text-purple-200"
+                              aria-label="Delivered"
+                              title="Delivered"
+                            />
+                          ) : (
+                            /* SENT */
+                            <Check
+                              size={14}
+                              className="text-purple-200/80"
+                              aria-label="Sent"
+                              title="Sent"
+                            />
+                          )}
+                        </>
+                      )}
                     </span>
                   </div>
                 </div>
               </div>
             );
           })}
+
           <div ref={bottomRef} />
         </div>
       </div>

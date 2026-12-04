@@ -1,6 +1,6 @@
 const WS_BASE_URL = "ws://127.0.0.1:8000";
 
-export const createChatSocket = (conversationId, onMessage) => {
+export const createChatSocket = (conversationId, onMessage, onOpen) => {
   const token = localStorage.getItem("yapzone_token");
 
   if (!token) {
@@ -13,6 +13,7 @@ export const createChatSocket = (conversationId, onMessage) => {
 
   socket.onopen = () => {
     console.log(`WebSocket connected: conversation ${conversationId}`);
+    onOpen?.(socket);
   };
 
   socket.onmessage = (event) => {

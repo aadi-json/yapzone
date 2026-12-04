@@ -22,26 +22,38 @@ import {
 import { createChatSocket } from "./services/websocket";
 
 // Format backend conversation data for frontend
+// Format backend conversation data for frontend
 const formatConversation = (conversation, currentUser, fallbackUser = null) => {
-  const participants = conversation.participants || [];
+  const currentUserId = Number(currentUser?.id);
 
-  const otherParticipant = participants.find(
-    (participant) => participant.username !== currentUser?.username,
-  );
+  const otherUser =
+    Number(conversation.participant_1) === currentUserId
+      ? {
+          id: conversation.participant_2,
+          username: conversation.participant_2_username,
+        }
+      : {
+          id: conversation.participant_1,
+          username: conversation.participant_1_username,
+        };
+
+  const members = conversation.members || [];
 
   const name = conversation.is_group
     ? conversation.name || "Group Conversation"
-    : otherParticipant?.username || fallbackUser?.username || "Unknown User";
+    : otherUser.username || fallbackUser?.username || "Unknown User";
 
   return {
     id: conversation.id,
     name,
-    message: "",
-    time: "",
-    online: otherParticipant?.is_online ?? fallbackUser?.is_online ?? false,
-    unread: 0,
     avatar: name.charAt(0).toUpperCase(),
-    group: conversation.is_group,
+    message: "",
+    time: new Date(conversation.created_at).toLocaleDateString(),
+    online: false,
+    unread: 0,
+    is_group: conversation.is_group,
+    members,
+    otherUser,
   };
 };
 

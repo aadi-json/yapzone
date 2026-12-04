@@ -203,11 +203,11 @@ def create_group_conversation(request):
     members = [request.user] + users
 
     ConversationParticipant.objects.bulk_create([
-    ConversationParticipant(
-        conversation=conversation,
-        user=user,
-    )
-    for user in members
+        ConversationParticipant(
+            conversation=conversation,
+            user=user,
+        )
+        for user in members
     ])
 
     return Response(

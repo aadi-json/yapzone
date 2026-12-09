@@ -59,4 +59,14 @@ export const createConversation = (participantId) =>
     }),
   });
 
+// Create group conversation
+export const createGroupConversation = (name, participantIds) =>
+  api("/chat/groups/", {
+    method: "POST",
+    body: JSON.stringify({
+      name,
+      participant_ids: participantIds,
+    }),
+  });
+
 export default api;

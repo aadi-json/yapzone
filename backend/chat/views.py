@@ -203,13 +203,18 @@ def create_group_conversation(request):
     members = [request.user] + users
 
     ConversationParticipant.objects.bulk_create([
-        ConversationParticipant(
-            conversation=conversation,
-            user=user,
-        )
-        for user in members
-    ])
-
+    ConversationParticipant(
+        conversation=conversation,
+        user=user,
+        role=(
+            ConversationParticipant.Role.ADMIN
+            if user == request.user
+            else ConversationParticipant.Role.MEMBER
+        ),
+    )
+    for user in members
+])
+    
     return Response(
         ConversationSerializer(conversation).data,
         status=status.HTTP_201_CREATED,

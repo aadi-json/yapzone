@@ -17,6 +17,7 @@ import {
   registerUser,
   searchUsers,
   createConversation,
+  createGroupConversation,
 } from "./services/api";
 
 import { createChatSocket } from "./services/websocket";
@@ -92,6 +93,12 @@ function App() {
   const [searchingUsers, setSearchingUsers] = useState(false);
   const [userSearchError, setUserSearchError] = useState("");
   const [startingChatId, setStartingChatId] = useState(null);
+
+  // Group Chat states
+  const [newChatMode, setNewChatMode] = useState("chat");
+  const [groupName, setGroupName] = useState("");
+  const [selectedUserIds, setSelectedUserIds] = useState([]);
+  const [creatingGroup, setCreatingGroup] = useState(false);
 
   // =========================
   // LOGIN
@@ -251,6 +258,74 @@ function App() {
       setUserSearchError(err.message || "Unable to start conversation.");
     } finally {
       setStartingChatId(null);
+    }
+  };
+
+  // =========================
+  // GROUP CHAT
+  // =========================
+
+  const handleToggleGroupUser = (userId) => {
+    setSelectedUserIds((previous) =>
+      previous.includes(userId)
+        ? previous.filter((id) => id !== userId)
+        : [...previous, userId],
+    );
+  };
+
+  const handleCreateGroup = async () => {
+    const trimmedName = groupName.trim();
+
+    if (!trimmedName) {
+      setUserSearchError("Please enter a group name.");
+      return;
+    }
+
+    if (selectedUserIds.length === 0) {
+      setUserSearchError("Please select at least one member.");
+      return;
+    }
+
+    try {
+      setCreatingGroup(true);
+      setUserSearchError("");
+
+      const response = await createGroupConversation(
+        trimmedName,
+        selectedUserIds,
+      );
+
+      const conversationData = response.conversation || response;
+
+      if (!conversationData.id) {
+        throw new Error("Invalid group conversation response.");
+      }
+
+      const formattedGroup = formatConversation(conversationData, currentUser);
+
+      setConversations((previous) => [
+        formattedGroup,
+        ...previous.filter(
+          (conversation) => conversation.id !== formattedGroup.id,
+        ),
+      ]);
+
+      setActiveChat(formattedGroup);
+
+      // Reset modal
+      setShowNewChat(false);
+      setNewChatMode("chat");
+      setGroupName("");
+      setSelectedUserIds([]);
+      setUserSearchQuery("");
+      setUserResults([]);
+      setUserSearchError("");
+      setTypingUser("");
+    } catch (err) {
+      console.error("Failed to create group:", err);
+      setUserSearchError(err.message || "Unable to create group.");
+    } finally {
+      setCreatingGroup(false);
     }
   };
 
@@ -652,7 +727,15 @@ function App() {
       {/* NEW CHAT MODAL */}
       <NewChatModal
         isOpen={showNewChat}
-        onClose={() => setShowNewChat(false)}
+        onClose={() => {
+          setShowNewChat(false);
+          setNewChatMode("chat");
+          setGroupName("");
+          setSelectedUserIds([]);
+          setUserSearchQuery("");
+          setUserResults([]);
+          setUserSearchError("");
+        }}
         searchQuery={userSearchQuery}
         onSearchChange={setUserSearchQuery}
         users={userResults}
@@ -660,6 +743,20 @@ function App() {
         error={userSearchError}
         startingChatId={startingChatId}
         onStartChat={handleStartChat}
+        // Group Chat props
+        mode={newChatMode}
+        onModeChange={(mode) => {
+          setNewChatMode(mode);
+          setUserSearchError("");
+          setUserSearchQuery("");
+          setUserResults([]);
+        }}
+        groupName={groupName}
+        onGroupNameChange={setGroupName}
+        selectedUserIds={selectedUserIds}
+        onToggleUser={handleToggleGroupUser}
+        onCreateGroup={handleCreateGroup}
+        creatingGroup={creatingGroup}
       />
     </div>
   );

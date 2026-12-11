@@ -69,4 +69,29 @@ export const createGroupConversation = (name, participantIds) =>
     }),
   });
 
+// Add a member to a group
+export const addGroupMember = (conversationId, userId) =>
+  api(`/chat/groups/${conversationId}/members/`, {
+    method: "POST",
+    body: JSON.stringify({ user_id: userId }),
+  });
+
+// Remove a member from a group
+export const removeGroupMember = (conversationId, userId) =>
+  api(`/chat/groups/${conversationId}/members/${userId}/`, {
+    method: "DELETE",
+  });
+
+// Promote a member to moderator
+export const promoteGroupMember = (conversationId, userId) =>
+  api(`/chat/groups/${conversationId}/members/${userId}/promote/`, {
+    method: "POST",
+  });
+
+// Demote a moderator to member
+export const demoteGroupMember = (conversationId, userId) =>
+  api(`/chat/groups/${conversationId}/members/${userId}/demote/`, {
+    method: "POST",
+  });
+
 export default api;

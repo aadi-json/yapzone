@@ -9,6 +9,7 @@ import MessageInput from "./components/MessageInput";
 import Login from "./components/Login";
 import Register from "./components/Register";
 import NewChatModal from "./components/NewChatModal";
+import GroupDetailsModal from "./components/GroupDetailsModal";
 
 import {
   getConversations,
@@ -72,6 +73,7 @@ function App() {
 
   const [authMode, setAuthMode] = useState("login");
 
+  const [showGroupDetails, setShowGroupDetails] = useState(false);
   // Chat states
   const [conversations, setConversations] = useState([]);
   const [activeChat, setActiveChat] = useState(null);
@@ -692,7 +694,20 @@ function App() {
           </div>
         ) : activeChat ? (
           <>
-            <ChatHeader activeChat={activeChat} typingUser={typingUser} />
+            <ChatHeader
+              activeChat={activeChat}
+              typingUser={typingUser}
+              currentUser={currentUser}
+              onGroupDetails={() => setShowGroupDetails(true)}
+            />
+
+            {/* GROUP DETAILS MODAL */}
+            <GroupDetailsModal
+              isOpen={showGroupDetails}
+              onClose={() => setShowGroupDetails(false)}
+              activeChat={activeChat}
+              currentUser={currentUser}
+            />
 
             <MessageList messages={messages[activeChat.id] || []} />
 
@@ -723,6 +738,14 @@ function App() {
           </div>
         )}
       </main>
+
+      {/* GROUP DETAILS MODAL */}
+      <GroupDetailsModal
+        isOpen={showGroupDetails}
+        onClose={() => setShowGroupDetails(false)}
+        activeChat={activeChat}
+        currentUser={currentUser}
+      />
 
       {/* NEW CHAT MODAL */}
       <NewChatModal

@@ -1,16 +1,25 @@
-import { Phone, Video, MoreVertical, Search } from "lucide-react";
+import { Phone, Video, MoreVertical, Search, Users } from "lucide-react";
 
 function ChatHeader({
   activeChat,
   typingUser = null,
+  currentUser = null,
   onSearchClick = () => {},
   onVoiceCall = () => {},
   onVideoCall = () => {},
   onMoreOptions = () => {},
+  onGroupDetails = () => {},
 }) {
   if (!activeChat) return null;
 
   const isTyping = Boolean(typingUser);
+  const isGroup = Boolean(activeChat.is_group);
+
+  const openGroupDetails = () => {
+    if (isGroup) {
+      onGroupDetails();
+    }
+  };
 
   return (
     <header
@@ -20,19 +29,37 @@ function ChatHeader({
       {/* USER INFORMATION */}
       <div className="flex min-w-0 items-center gap-4">
         {/* AVATAR */}
-        <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 text-lg font-semibold text-white">
+        <button
+          type="button"
+          onClick={openGroupDetails}
+          disabled={!isGroup}
+          title={isGroup ? "View group details" : undefined}
+          className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 text-lg font-semibold text-white ${
+            isGroup ? "cursor-pointer hover:opacity-90" : "cursor-default"
+          }`}
+        >
           {activeChat.avatar}
 
           {activeChat.online && (
             <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[#10101a] bg-emerald-400" />
           )}
-        </div>
+        </button>
 
         {/* NAME AND STATUS */}
         <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold text-white">
+          <button
+            type="button"
+            onClick={openGroupDetails}
+            disabled={!isGroup}
+            title={isGroup ? "View group details" : undefined}
+            className={`truncate text-left text-base font-semibold text-white ${
+              isGroup
+                ? "cursor-pointer hover:text-purple-300"
+                : "cursor-default"
+            }`}
+          >
             {activeChat.name}
-          </h2>
+          </button>
 
           <div
             style={{ marginTop: "4px" }}
@@ -44,6 +71,14 @@ function ChatHeader({
 
                 <span className="text-xs font-medium text-purple-400">
                   {typingUser} is typing...
+                </span>
+              </>
+            ) : isGroup ? (
+              <>
+                <Users size={14} className="text-gray-400" />
+
+                <span className="text-xs font-medium text-gray-400">
+                  {activeChat.members?.length || 0} members
                 </span>
               </>
             ) : (

@@ -6,7 +6,9 @@ const api = async (endpoint, options = {}) => {
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      ...(options.body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
       ...(token && { Authorization: `Token ${token}` }),
       ...options.headers,
     },
@@ -93,5 +95,30 @@ export const demoteGroupMember = (conversationId, userId) =>
   api(`/chat/groups/${conversationId}/members/${userId}/demote/`, {
     method: "POST",
   });
+
+// Delete message attachment
+export const deleteAttachment = (conversationId, messageId, attachmentId) =>
+  api(
+    `/chat/conversations/${conversationId}/messages/${messageId}/attachments/${attachmentId}/`,
+    {
+      method: "DELETE",
+    },
+  );
+
+// Create message with optional attachment
+export const createMessage = (conversationId, content, file = null) => {
+  const formData = new FormData();
+
+  formData.append("content", content);
+
+  if (file) {
+    formData.append("file", file);
+  }
+
+  return api(`/chat/conversations/${conversationId}/messages/send/`, {
+    method: "POST",
+    body: formData,
+  });
+};
 
 export default api;

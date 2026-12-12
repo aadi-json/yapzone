@@ -1,7 +1,29 @@
 import { useEffect, useRef } from "react";
-import { Check, CheckCheck } from "lucide-react";
+import { Check, CheckCheck, FileText, Download, Trash2 } from "lucide-react";
 
-function MessageList({ messages = [] }) {
+const API_ORIGIN = "http://127.0.0.1:8000";
+
+const getFileUrl = (file) => {
+  if (!file) return "";
+
+  if (file.startsWith("http")) {
+    return file;
+  }
+
+  return `${API_ORIGIN}${file.startsWith("/") ? file : `/${file}`}`;
+};
+
+const formatFileSize = (bytes) => {
+  if (!bytes) return "0 KB";
+
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+};
+
+function MessageList({ messages = [], onDeleteAttachment }) {
   const bottomRef = useRef(null);
 
   useEffect(() => {
@@ -38,17 +60,100 @@ function MessageList({ messages = [] }) {
               >
                 <div
                   style={{ padding: "14px 18px", minHeight: "52px" }}
-                  className={`group relative flex min-h-[52px] max-w-[78%] items-center rounded-2xl px-4.5 py-3.5 shadow-sm sm:max-w-[65%] md:max-w-[55%] ${
+                  className={`group relative flex min-h-[52px] max-w-[78%] flex-col gap-2 rounded-2xl px-4.5 py-3.5 shadow-sm sm:max-w-[65%] md:max-w-[55%] ${
                     isSent
                       ? "rounded-br-[4px] bg-gradient-to-br from-purple-600 to-violet-700 text-white"
                       : "rounded-bl-[4px] border border-white/10 bg-[#181826] text-gray-100"
                   }`}
                 >
-                  <div className="flex w-full flex-wrap items-end justify-end gap-x-3 gap-y-1">
-                    <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[14px] leading-[1.55]">
+                  {/* MESSAGE TEXT */}
+                  {msg.text && (
+                    <p className="min-w-0 whitespace-pre-wrap break-words text-[14px] leading-[1.55]">
                       {msg.text}
                     </p>
+                  )}
 
+                  {/* ATTACHMENTS */}
+                  {msg.attachments?.length > 0 && (
+                    <div className="flex w-full flex-col gap-2">
+                      {msg.attachments.map((attachment) => {
+                        const fileUrl = getFileUrl(attachment.file);
+                        const isImage =
+                          attachment.file_type?.startsWith("image/");
+
+                        return (
+                          <div
+                            key={attachment.id}
+                            className="overflow-hidden rounded-xl border border-white/15 bg-black/10"
+                          >
+                            {/* IMAGE PREVIEW */}
+                            {isImage && (
+                              <a
+                                href={fileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                <img
+                                  src={fileUrl}
+                                  alt={attachment.file_name}
+                                  className="max-h-64 w-full rounded-t-xl object-contain"
+                                />
+                              </a>
+                            )}
+
+                            {/* FILE INFORMATION */}
+                            <div className="flex items-center gap-3 p-3">
+                              <FileText size={22} className="shrink-0" />
+
+                              <div className="min-w-0 flex-1">
+                                <a
+                                  href={fileUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="block truncate text-sm font-medium underline decoration-white/40 underline-offset-2 hover:decoration-white"
+                                >
+                                  {attachment.file_name}
+                                </a>
+
+                                <span className="text-[11px] opacity-70">
+                                  {formatFileSize(attachment.file_size)}
+                                </span>
+                              </div>
+
+                              {/* DOWNLOAD */}
+                              <a
+                                href={fileUrl}
+                                download={attachment.file_name}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Download attachment"
+                                className="rounded-lg p-2 transition hover:bg-white/10"
+                              >
+                                <Download size={17} />
+                              </a>
+
+                              {/* DELETE - ONLY OWN MESSAGES */}
+                              {isSent && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onDeleteAttachment?.(msg.id, attachment.id)
+                                  }
+                                  title="Delete attachment"
+                                  className="rounded-lg p-2 text-red-300 transition hover:bg-red-500/20 hover:text-red-200"
+                                >
+                                  <Trash2 size={17} />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* MESSAGE TIME AND STATUS */}
+                  <div className="flex w-full items-center justify-end gap-2">
                     <span
                       className={`inline-flex shrink-0 items-center gap-1 text-[11px] leading-none select-none ${
                         isSent ? "text-purple-100/80" : "text-gray-400"
@@ -59,7 +164,6 @@ function MessageList({ messages = [] }) {
                       {/* MESSAGE STATUS */}
                       {isSent && (
                         <>
-                          {/* READ */}
                           {msg.read ? (
                             <CheckCheck
                               size={14}
@@ -67,8 +171,7 @@ function MessageList({ messages = [] }) {
                               aria-label="Read"
                               title="Read"
                             />
-                          ) : /* DELIVERED */
-                          msg.delivered ? (
+                          ) : msg.delivered ? (
                             <CheckCheck
                               size={14}
                               className="text-purple-200"
@@ -76,7 +179,6 @@ function MessageList({ messages = [] }) {
                               title="Delivered"
                             />
                           ) : (
-                            /* SENT */
                             <Check
                               size={14}
                               className="text-purple-200/80"

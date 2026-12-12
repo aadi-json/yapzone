@@ -19,11 +19,12 @@ import {
   searchUsers,
   createConversation,
   createGroupConversation,
+  deleteAttachment,
+  createMessage,
 } from "./services/api";
 
 import { createChatSocket } from "./services/websocket";
 
-// Format backend conversation data for frontend
 // Format backend conversation data for frontend
 const formatConversation = (conversation, currentUser, fallbackUser = null) => {
   const currentUserId = Number(currentUser?.id);
@@ -74,11 +75,14 @@ function App() {
   const [authMode, setAuthMode] = useState("login");
 
   const [showGroupDetails, setShowGroupDetails] = useState(false);
+
   // Chat states
   const [conversations, setConversations] = useState([]);
   const [activeChat, setActiveChat] = useState(null);
   const [messages, setMessages] = useState({});
   const [message, setMessage] = useState("");
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [sendingMessage, setSendingMessage] = useState(false);
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("messages");
 
@@ -314,7 +318,6 @@ function App() {
 
       setActiveChat(formattedGroup);
 
-      // Reset modal
       setShowNewChat(false);
       setNewChatMode("chat");
       setGroupName("");
@@ -356,6 +359,7 @@ function App() {
           sent: msg.sender_username === currentUser?.username,
           delivered: msg.is_delivered,
           read: msg.is_read,
+          attachments: msg.attachments || [],
         }));
 
         setMessages((previous) => ({
@@ -373,6 +377,41 @@ function App() {
       cancelled = true;
     };
   }, [activeChat?.id, token, currentUser]);
+
+  // =========================
+  // DELETE MESSAGE ATTACHMENT
+  // =========================
+
+  const handleDeleteAttachment = async (messageId, attachmentId) => {
+    if (!activeChat) return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this attachment?",
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await deleteAttachment(activeChat.id, messageId, attachmentId);
+
+      setMessages((previous) => ({
+        ...previous,
+        [activeChat.id]: (previous[activeChat.id] || []).map((msg) =>
+          msg.id === messageId
+            ? {
+                ...msg,
+                attachments: (msg.attachments || []).filter(
+                  (attachment) => attachment.id !== attachmentId,
+                ),
+              }
+            : msg,
+        ),
+      }));
+    } catch (err) {
+      console.error("Failed to delete attachment:", err);
+      alert(err.message || "Unable to delete attachment.");
+    }
+  };
 
   // =========================
   // SEND READ RECEIPTS
@@ -451,6 +490,37 @@ function App() {
           }
         }
 
+        // RECEIVE ATTACHMENT
+        if (data.type === "attachment_uploaded") {
+          if (Number(data.conversation_id) !== Number(activeChat.id)) return;
+
+          getMessages(activeChat.id)
+            .then((response) => {
+              const formattedMessages = response.results
+                .reverse()
+                .map((msg) => ({
+                  id: msg.id,
+                  text: msg.content,
+                  time: new Date(msg.timestamp).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                  sent: msg.sender_username === currentUser?.username,
+                  delivered: msg.is_delivered,
+                  read: msg.is_read,
+                  attachments: msg.attachments || [],
+                }));
+
+              setMessages((previous) => ({
+                ...previous,
+                [activeChat.id]: formattedMessages,
+              }));
+            })
+            .catch((err) => {
+              console.error("Failed to refresh attachment:", err);
+            });
+        }
+
         // RECEIVE DELIVERY RECEIPT
         if (data.type === "delivery_receipt") {
           setMessages((previous) => ({
@@ -521,6 +591,7 @@ function App() {
           });
         }
       },
+
       // WEBSOCKET CONNECTED
       (connectedSocket) => {
         sendReadReceipts(activeChat.id, connectedSocket);
@@ -583,14 +654,68 @@ function App() {
   };
 
   // =========================
-  // SEND MESSAGE
+  // SELECT ATTACHMENT
   // =========================
 
-  const handleSendMessage = () => {
+  const handleAttachFile = (file) => {
+    if (!file) return;
+
+    setSelectedFile(file);
+  };
+
+  // =========================
+  // SEND MESSAGE / ATTACHMENT
+  // =========================
+
+  const handleSendMessage = async () => {
     const trimmedMessage = message.trim();
 
-    if (!trimmedMessage || !activeChat) return;
+    if (!activeChat || (!trimmedMessage && !selectedFile)) return;
 
+    // FILE ATTACHMENT: Use REST API
+    if (selectedFile) {
+      try {
+        setSendingMessage(true);
+
+        const response = await createMessage(
+          activeChat.id,
+          trimmedMessage,
+          selectedFile,
+        );
+
+        const newMessage = {
+          id: response.id,
+          text: response.content,
+          time: new Date(response.timestamp).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          sent: true,
+          delivered: response.is_delivered,
+          read: response.is_read,
+          attachments: response.attachments || [],
+        };
+
+        setMessages((previous) => ({
+          ...previous,
+          [activeChat.id]: [...(previous[activeChat.id] || []), newMessage],
+        }));
+
+        setMessage("");
+        setSelectedFile(null);
+        handleTypingChange(false);
+        setTypingUser("");
+      } catch (err) {
+        console.error("Attachment sending failed:", err);
+        alert(err.message || "Unable to send attachment.");
+      } finally {
+        setSendingMessage(false);
+      }
+
+      return;
+    }
+
+    // NORMAL TEXT MESSAGE: Keep existing WebSocket flow
     const socket = socketRef.current;
 
     if (!socket || socket.readyState !== WebSocket.OPEN) {
@@ -627,6 +752,7 @@ function App() {
     setActiveChat(null);
     setMessages({});
     setMessage("");
+    setSelectedFile(null);
     setTypingUser("");
 
     setShowNewChat(false);
@@ -709,13 +835,20 @@ function App() {
               currentUser={currentUser}
             />
 
-            <MessageList messages={messages[activeChat.id] || []} />
+            <MessageList
+              messages={messages[activeChat.id] || []}
+              onDeleteAttachment={handleDeleteAttachment}
+            />
 
             <MessageInput
               message={message}
               onMessageChange={setMessage}
               onSend={handleSendMessage}
               onTypingChange={handleTypingChange}
+              onAttachFile={handleAttachFile}
+              selectedFile={selectedFile}
+              onRemoveFile={() => setSelectedFile(null)}
+              sending={sendingMessage}
             />
           </>
         ) : (
@@ -766,7 +899,6 @@ function App() {
         error={userSearchError}
         startingChatId={startingChatId}
         onStartChat={handleStartChat}
-        // Group Chat props
         mode={newChatMode}
         onModeChange={(mode) => {
           setNewChatMode(mode);

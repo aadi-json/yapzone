@@ -674,28 +674,78 @@ def conversation_messages(request, conversation_id):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
 def create_message(request, conversation_id):
+
+    # 1. Verify conversation membership
     conversation = get_object_or_404(
         get_user_conversations(request.user),
         id=conversation_id,
     )
 
-    serializer = MessageSerializer(data=request.data)
+    # 2. Get message content and optional file
+    content = request.data.get("content", "").strip()
+    uploaded_file = request.FILES.get("file")
 
-    if serializer.is_valid():
-        message = serializer.save(
-            sender=request.user,
-            conversation=conversation,
-        )
-
+    # 3. Prevent completely empty messages
+    if not content and not uploaded_file:
         return Response(
-            MessageSerializer(message).data,
-            status=status.HTTP_201_CREATED,
+            {"error": "Message must contain text or an attachment."},
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
+    # 4. Validate optional attachment before creating the message
+    attachment_serializer = None
+
+    if uploaded_file:
+        attachment_serializer = MessageAttachmentSerializer(
+            data={"file": uploaded_file}
+        )
+
+        if not attachment_serializer.is_valid():
+            return Response(
+                attachment_serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    # 5. Create message
+    message = Message.objects.create(
+        sender=request.user,
+        conversation=conversation,
+        content=content,
+    )
+
+    # 6. Save attachment if provided
+    if attachment_serializer:
+        attachment = attachment_serializer.save(
+            message=message,
+            file_name=uploaded_file.name,
+            file_type=uploaded_file.content_type or "application/octet-stream",
+            file_size=uploaded_file.size,
+        )
+
+        # 7. Broadcast attachment notification
+        broadcast_group_event(
+            conversation.id,
+            "attachment_uploaded",
+            {
+                "conversation_id": conversation.id,
+                "message_id": message.id,
+                "attachment": {
+                    "id": attachment.id,
+                    "file_url": attachment.file.url,
+                    "file_name": attachment.file_name,
+                    "file_type": attachment.file_type,
+                    "file_size": attachment.file_size,
+                },
+                "uploaded_by": request.user.username,
+            },
+        )
+
+    # 8. Return complete message with attachments
     return Response(
-        serializer.errors,
-        status=status.HTTP_400_BAD_REQUEST,
+        MessageSerializer(message).data,
+        status=status.HTTP_201_CREATED,
     )
 
 @api_view(["POST", "DELETE"])
@@ -1011,13 +1061,14 @@ def search_messages(request):
     return paginator.get_paginated_response(serializer.data)
 
 # =====================================
-# Upload attacment API
+# Upload Attachment API
 # =====================================
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser, FormParser])
 def upload_attachment(request, conversation_id, message_id):
+
     # 1. Verify conversation membership
     conversation = get_object_or_404(
         get_user_conversations(request.user),
@@ -1045,17 +1096,21 @@ def upload_attachment(request, conversation_id, message_id):
         data={"file": uploaded_file}
     )
 
-    if serializer.is_valid():
-
-        # 5. Save attachment metadata
-        attachment = serializer.save(
-            message=message,
-            file_name=uploaded_file.name,
-            file_type=uploaded_file.content_type or "application/octet-stream",
-            file_size=uploaded_file.size,
+    if not serializer.is_valid():
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
-       # 6. Serialize attachment
+    # 5. Save attachment
+    attachment = serializer.save(
+        message=message,
+        file_name=uploaded_file.name,
+        file_type=uploaded_file.content_type or "application/octet-stream",
+        file_size=uploaded_file.size,
+    )
+
+    # 6. Serialize attachment
     attachment_data = MessageAttachmentSerializer(attachment).data
 
     # 7. Broadcast attachment notification
@@ -1080,7 +1135,7 @@ def upload_attachment(request, conversation_id, message_id):
     return Response(
         attachment_data,
         status=status.HTTP_201_CREATED,
-    )        
+    )
 
 # ==============================
 # Delete Attachment API

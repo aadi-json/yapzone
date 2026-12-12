@@ -12,6 +12,34 @@ from .models import (
 
 User = get_user_model()
 
+# ==================================
+# Message Attachment Serializer
+# ==================================
+
+class MessageAttachmentSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = MessageAttachment
+
+        fields = [
+            "id",
+            "message",
+            "file",
+            "file_name",
+            "file_type",
+            "file_size",
+            "uploaded_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "message",
+            "file_name",
+            "file_type",
+            "file_size",
+            "uploaded_at",
+        ]
+
 
 # ==================================
 # Message Serializer
@@ -22,6 +50,16 @@ class MessageSerializer(serializers.ModelSerializer):
     sender_username = serializers.CharField(
         source="sender.username",
         read_only=True,
+    )
+
+    attachments = MessageAttachmentSerializer(
+    many=True,
+    read_only=True,
+    )
+
+    content = serializers.CharField(
+    required=False,
+    allow_blank=True,
     )
 
     class Meta:
@@ -43,6 +81,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "reply_to",
             "is_forwarded",
             "forwarded_from",
+            "attachments",
         ]
 
         read_only_fields = [
@@ -59,17 +98,11 @@ class MessageSerializer(serializers.ModelSerializer):
             "edited_at",
             "is_forwarded",
             "forwarded_from",
+            "attachments",
         ]
 
     def validate_content(self, value):
-        value = value.strip()
-
-        if not value:
-            raise serializers.ValidationError(
-                "Message content cannot be empty."
-            )
-
-        return value
+        return value.strip()
 
 
 # ==================================
@@ -212,36 +245,6 @@ class PinnedMessageSerializer(serializers.ModelSerializer):
             "pinned_by_username",
             "pinned_at",
         ]
-
-
-# ==================================
-# Message Attachment Serializer
-# ==================================
-
-class MessageAttachmentSerializer(serializers.ModelSerializer):
-
-    class Meta:
-        model = MessageAttachment
-
-        fields = [
-            "id",
-            "message",
-            "file",
-            "file_name",
-            "file_type",
-            "file_size",
-            "uploaded_at",
-        ]
-
-        read_only_fields = [
-            "id",
-            "message",
-            "file_name",
-            "file_type",
-            "file_size",
-            "uploaded_at",
-        ]
-
 
 # ==================================
 # User Search Serializer
